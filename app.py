@@ -144,18 +144,32 @@ WHERE status='in_flight' AND scope='chapter' AND cardinality(mail_lists) > 0
     done = []
     for ev in flights:
         subject, html, text = emails.render(ev, "in_flight", base)
+        # Claim the reminder BEFORE sending. A unique index allows only one in_flight row per flight,
+        # so if the morning task and a board visit arrive at the same moment, only one of them wins.
+        claimed = db.all("""INSERT INTO email_queue (event_id, stage, recipients, subject, html, text, status, decided_at)
+                            VALUES (%s,'in_flight',%s,%s,%s,%s,'sent',now())
+                            ON CONFLICT (event_id) WHERE stage='in_flight' DO NOTHING RETURNING id""",
+                         (ev["id"], ev["mail_lists"], subject, html, text))
+        if not claimed:
+            continue
         try:
             mailer.send(ev["mail_lists"], subject, html, text)
-            db.run("""INSERT INTO email_queue (event_id, stage, recipients, subject, html, text, status, decided_at)
-                      VALUES (%s,'in_flight',%s,%s,%s,%s,'sent',now())""",
-                   (ev["id"], ev["mail_lists"], subject, html, text))
             done.append(ev["code"])
         except mailer.MailError as ex:
             # If it can't go out on its own, it waits in the Outbox for a manual send.
-            db.run("""INSERT INTO email_queue (event_id, stage, recipients, subject, html, text, error)
-                      VALUES (%s,'in_flight',%s,%s,%s,%s,%s)""",
-                   (ev["id"], ev["mail_lists"], subject, html, text, f"Automatic reminder failed: {ex}"))
+            db.run("UPDATE email_queue SET status='pending', decided_at=NULL, error=%s WHERE id=%s",
+                   (f"Automatic reminder failed: {ex}", claimed[0]["id"]))
     return done
+
+
+def advance_and_remind():
+    """Used on every board visit: moves flights and, as a backup to the morning task, sends today's reminder
+    if it has not gone out yet. It can never go out twice (see send_morning_reminders)."""
+    auto_advance()
+    try:
+        send_morning_reminders(os.environ.get("BASE_URL", "https://ypo-departures.onrender.com"))
+    except Exception as ex:  # a reminder problem must never break the page
+        print("Backup reminder failed:", ex)
 
 
 @app.post("/tasks/daily")
@@ -230,7 +244,7 @@ def logout(request: Request):
 def board(request: Request):
     if (r := need(request)):
         return r
-    auto_advance()
+    advance_and_remind()
     events = db.all(EVENTS_SQL)
     updated = db.one("SELECT max(updated_at) AS u FROM events")["u"]
     return views.board_page(events, role(request), updated)
@@ -244,7 +258,7 @@ def _flight(code: str):
 def flight(request: Request, code: str):
     if (r := need(request)):
         return r
-    auto_advance()
+    advance_and_remind()
     ev = _flight(code)
     if not ev:
         return go("/")
@@ -278,7 +292,7 @@ def media(token: str):
 def admin(request: Request):
     if (r := need(request, admin=True)):
         return r
-    auto_advance()
+    advance_and_remind()
     pending = db.one("SELECT count(*) AS n FROM email_queue WHERE status='pending'")["n"]
     return views.admin_page(db.all(EVENTS_SQL), pending, pop_flash(request))
 
@@ -431,7 +445,7 @@ async def upload_photo(request: Request, event_id: int, photo: UploadFile = File
 def outbox(request: Request):
     if (r := need(request, admin=True)):
         return r
-    auto_advance()
+    advance_and_remind()
     # Rebuild every waiting email from the flight's current details and the current design,
     # so what you preview is always exactly what will be sent.
     for p in db.all("SELECT event_id, stage FROM email_queue WHERE status='pending'"):
