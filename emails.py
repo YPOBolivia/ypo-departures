@@ -37,8 +37,10 @@ COPY = {
         "kicker": "LANDED · THANK YOU",
         "subject": "Thank you for flying with us: {name}",
         "headline": "Thank you for flying with us.",
-        "body": ("Thank you for being part of <strong>{name}</strong>. {thanks} "
-                 "Your feedback shapes the next experience our community creates, and it only takes a couple of minutes."),
+        "body": ("<strong>{name}</strong> has landed. {thanks} "
+                 "If you had the opportunity to join us, we would love to hear your feedback: it shapes the next "
+                 "experience our community creates, and it only takes a couple of minutes. "
+                 "If you could not be with us this time, we hope to welcome you on our next flight."),
     },
     # Sent automatically on the morning of the event (07:30 Eastern), no approval needed.
     "in_flight": {
