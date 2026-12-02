@@ -122,7 +122,9 @@ RETURNING event_id""")
 
 def auto_advance(morning_task: bool = False):
     """Takeoff at 07:30 Eastern on the start date; landing at 07:30 Eastern the day after the end date."""
-    took_off = _move("in_flight", "status NOT IN ('in_flight','landed')",
+    # A delayed flight whose date has already passed stays delayed until a new date is set.
+    took_off = _move("in_flight", "status NOT IN ('in_flight','landed') AND NOT (status='delayed' AND "
+                     "start_date < (now() AT TIME ZONE 'America/New_York')::date)",
                      TAKEOFF_DUE_TODAY if morning_task else TAKEOFF_DUE)
     landed = _move("landed", "status = 'in_flight'", LANDING_DUE)
     for r in landed:
@@ -244,7 +246,7 @@ def logout(request: Request):
 def board(request: Request):
     if (r := need(request)):
         return r
-    advance_and_remind()
+    auto_advance()
     events = db.all(EVENTS_SQL)
     updated = db.one("SELECT max(updated_at) AS u FROM events")["u"]
     return views.board_page(events, role(request), updated)
@@ -258,7 +260,7 @@ def _flight(code: str):
 def flight(request: Request, code: str):
     if (r := need(request)):
         return r
-    advance_and_remind()
+    auto_advance()
     ev = _flight(code)
     if not ev:
         return go("/")
@@ -292,7 +294,7 @@ def media(token: str):
 def admin(request: Request):
     if (r := need(request, admin=True)):
         return r
-    advance_and_remind()
+    auto_advance()
     pending = db.one("SELECT count(*) AS n FROM email_queue WHERE status='pending'")["n"]
     return views.admin_page(db.all(EVENTS_SQL), pending, pop_flash(request))
 
@@ -445,7 +447,7 @@ async def upload_photo(request: Request, event_id: int, photo: UploadFile = File
 def outbox(request: Request):
     if (r := need(request, admin=True)):
         return r
-    advance_and_remind()
+    auto_advance()
     # Rebuild every waiting email from the flight's current details and the current design,
     # so what you preview is always exactly what will be sent.
     for p in db.all("SELECT event_id, stage FROM email_queue WHERE status='pending'"):
