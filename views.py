@@ -40,7 +40,8 @@ def enrich(ev: dict) -> dict:
     st = STAGE_BY_KEY.get(ev.get("status") or "scheduled", STAGE_BY_KEY["scheduled"])
     ev["stage"] = st
     ev["date_label"] = fmt_dates(ev.get("start_date"), ev.get("end_date"))
-    ev["chips_rich"] = chip_list(ev.get("chips"))
+    ev["by_invitation"] = ev.get("access") == "invitation"
+    ev["chips_rich"] = chip_list((["BY INVITATION"] if ev["by_invitation"] else []) + list(ev.get("chips") or []))
     ev["is_regional"] = ev.get("scope") == "regional"
     ev["photo_url"] = f"/media/{ev['photo_token']}" if ev.get("photo_token") else None
     dc, ch = ev.get("day_chair"), ev.get("champions")
@@ -401,6 +402,8 @@ def admin_event_page(ev, flash="", error="", ei_events=None) -> str:
         f'{" checked" if k in cur else ""} style="min-height:auto;width:20px;height:20px;accent-color:#D6B26E"> {e(lbl)}</label>'
         for k, lbl in AUDIENCES)
     lists_now = ", ".join(ev.get("mail_lists") or []) or "no emails"
+    access = _opt("open", ev.get("access") or "open", "Open to the whole audience") + _opt("invitation", ev.get("access"), "By invitation (e.g. Dine Arounds)")
+    guests_now = "\n".join(ev.get("guest_emails") or [])
     cur_ei = str(ev.get("ei_event_id") or "")
     ei_opts = '<option value="">Not linked</option>' + "".join(
         _opt(x["id"], cur_ei, f'{x["fy"]} · {x["name"]}' if x["fy"] else x["name"]) for x in (ei_events or []))
@@ -498,6 +501,10 @@ def admin_event_page(ev, flash="", error="", ei_events=None) -> str:
 <label class="wide">Audience (as it reads in the calendar)<input name="audience_label" required value="{e(ev.get("audience_label"))}">
 <span class="help">The exact wording shown to the community, e.g. "Male Members &amp; Male Spouses".</span></label>
 <label>Type<select name="scope">{scope}</select></label>
+<label>Access<select name="access">{access}</select>
+<span class="help">By invitation shows a BY INVITATION label on the board, the poster and the emails, and the emails say it is shared for visibility. Registration buttons are left out.</span></label>
+<label class="wide">Invited guests' emails (by invitation only)<textarea name="guest_emails" placeholder="one per line, or separated by commas">{e(guests_now)}</textarea>
+<span class="help">On the day of a by-invitation flight, the morning reminder goes only to these addresses, not to the mailing list. Leave empty and no reminder is sent. Only you see them.</span></label>
 <fieldset class="wide" style="border:1px solid #2C4A78;border-radius:10px;padding:16px 18px;margin:0">
 <legend style="padding:0 6px;color:var(--muted);font-size:14px">Who is invited (gate)</legend>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 18px">{boxes}</div>

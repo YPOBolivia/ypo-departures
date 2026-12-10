@@ -84,9 +84,23 @@ def render(ev_raw: dict, stage: str, base_url: str):
     if stage == "captain" and ev["lead_is_champions"]:
         body_tpl = ("{captain} will lead <strong>{name}</strong> as Champions. The date, the destination and "
                     "every detail are now in their hands, and we will let you know as soon as the date is confirmed.")
-    body_html = body_tpl.format(**fields)
+    invite = ev["by_invitation"]
+    greeting = "Dear community:"
+    if invite:
+        if stage == "in_flight":  # goes only to the invited guests
+            greeting = "Dear guests:"
+            body_tpl = "Today is the day: we look forward to welcoming you at <strong>{name}</strong>{in_city}. {thanks}"
+        elif stage == "boarding":
+            body_tpl = ("Registration for <strong>{name}</strong> is now open for its invited guests. {captain_line}")
+        elif stage == "final_call":
+            body_tpl = ("Registration for <strong>{name}</strong> is closing soon{note}. "
+                        "If you received an invitation, now is the time to confirm your place.")
+        if stage != "in_flight":
+            body_tpl += (" <em>This experience is by invitation, for a small group. We share it so you can follow "
+                         "everything our chapter is living.</em>")
+    body_html = " ".join(body_tpl.format(**fields).split())
     flight_url = f"{base_url.rstrip('/')}/flight/{ev['code']}"
-    if stage in ("boarding", "final_call") and ev.get("connect_url"):
+    if stage in ("boarding", "final_call") and ev.get("connect_url") and not invite:
         cta_label, cta_url = "Register on YPO Connect", ev["connect_url"]
     elif stage == "landed" and ev.get("survey_url"):
         cta_label, cta_url = "Share your feedback", ev["survey_url"]
@@ -138,7 +152,7 @@ def render(ev_raw: dict, stage: str, base_url: str):
 <tr><td style="background:#FFFFFF;border:1px solid #D3CCBB;border-top:1px dashed #D3CCBB;border-radius:0 0 14px 14px;padding:0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td style="padding:32px 40px 8px;font-family:Arial,Helvetica,sans-serif;font-size:13px;letter-spacing:1px;color:#6B5A2E;text-transform:uppercase">For: {e(ev.get("audience_label"))}</td></tr>
-<tr><td style="padding:8px 40px 24px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#1B2A44">Dear community: {body_html}</td></tr>
+<tr><td style="padding:8px 40px 24px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#1B2A44">{greeting} {body_html}</td></tr>
 {captain_block}
 <tr><td style="padding:0 40px 16px" align="center"><a href="{e(cta_url)}" style="display:block;background:#D6B26E;color:#041E42;font-family:Arial,Helvetica,sans-serif;font-weight:bold;font-size:17px;text-decoration:none;padding:17px 20px;border-radius:10px;text-align:center">{e(cta_label)}</a></td></tr>
 <tr><td style="padding:0 40px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#6A7487;text-align:center">{footnote}</td></tr>
@@ -153,6 +167,6 @@ You are receiving this because you are part of YPO Bolivia Integrated.<br>
     text_body = re.sub(r"<[^>]+>", "", body_html)
     import html as _h
     text = (f"{c['kicker']} · {name}\n{date} · {ev.get('city') or 'TBA'}\nFor: {ev.get('audience_label')}\n\n"
-            f"Dear community: {_h.unescape(text_body)}\n\n{cta_label}: {cta_url}\n\n"
+            f"{greeting} {_h.unescape(text_body)}\n\n{cta_label}: {cta_url}\n\n"
             f"See all departures: {base_url.rstrip('/')}/\nONLY IN YPO")
     return subject, html, text

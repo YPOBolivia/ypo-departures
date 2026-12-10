@@ -140,22 +140,25 @@ def send_morning_reminders(base: str) -> list[str]:
     """The only email that goes out on its own: the morning-of reminder to the flight's gate."""
     flights = db.all("""
 SELECT * FROM events e
-WHERE status='in_flight' AND scope='chapter' AND cardinality(mail_lists) > 0
+WHERE status='in_flight' AND scope='chapter'
+  AND CASE WHEN access='invitation' THEN cardinality(guest_emails) > 0 ELSE cardinality(mail_lists) > 0 END
   AND start_date = (now() AT TIME ZONE 'America/New_York')::date
   AND NOT EXISTS (SELECT 1 FROM email_queue q WHERE q.event_id=e.id AND q.stage='in_flight')""")
     done = []
     for ev in flights:
+        # By invitation: only the invited guests get the reminder, never the whole mailing list.
+        to = ev["guest_emails"] if ev.get("access") == "invitation" else ev["mail_lists"]
         subject, html, text = emails.render(ev, "in_flight", base)
         # Claim the reminder BEFORE sending. A unique index allows only one in_flight row per flight,
         # so if the morning task and a board visit arrive at the same moment, only one of them wins.
         claimed = db.all("""INSERT INTO email_queue (event_id, stage, recipients, subject, html, text, status, decided_at)
                             VALUES (%s,'in_flight',%s,%s,%s,%s,'sent',now())
                             ON CONFLICT (event_id) WHERE stage='in_flight' DO NOTHING RETURNING id""",
-                         (ev["id"], ev["mail_lists"], subject, html, text))
+                         (ev["id"], to, subject, html, text))
         if not claimed:
             continue
         try:
-            mailer.send(ev["mail_lists"], subject, html, text)
+            mailer.send(to, subject, html, text)
             done.append(ev["code"])
         except mailer.MailError as ex:
             # If it can't go out on its own, it waits in the Outbox for a manual send.
@@ -339,11 +342,15 @@ def _form_values(form) -> dict:
         "score_n": int(score_n) if score_n else None,
         "ei_event_id": ei,
         "survey_url": blank_none(form.get("survey_url")),
+        "access": "invitation" if form.get("access") == "invitation" else "open",
+        "guest_emails": list(dict.fromkeys(
+            m.lower() for m in re.findall(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", form.get("guest_emails") or ""))),
     }
 
 
 COLS = ["name", "status", "status_note", "previous_date", "start_date", "end_date", "city", "connect_url",
-        "day_chair", "champions", "quote", "audience_label", "scope", "chips", "tags", "mail_lists", "score", "score_n", "ei_event_id", "survey_url"]
+        "day_chair", "champions", "quote", "audience_label", "scope", "chips", "tags", "mail_lists", "score", "score_n", "ei_event_id", "survey_url",
+        "access", "guest_emails"]
 
 
 @app.post("/admin/event/new", response_class=HTMLResponse)

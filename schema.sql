@@ -60,3 +60,8 @@ CREATE TABLE IF NOT EXISTS status_log (
   to_status   text NOT NULL,
   at          timestamptz NOT NULL DEFAULT now()
 );
+
+-- Flights by invitation (e.g. Dine Arounds, 8–12 guests): marked on the board and in emails, and the
+-- morning-of reminder goes only to the invited guests' addresses, never to the whole list.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS access text NOT NULL DEFAULT 'open' CHECK (access IN ('open','invitation'));
+ALTER TABLE events ADD COLUMN IF NOT EXISTS guest_emails text[] NOT NULL DEFAULT '{}';
