@@ -195,17 +195,22 @@ async def daily_task(request: Request):
 def prepare_email(event_id: int, stage: str, request) -> bool:
     """Creates (or refreshes) the pending email for this flight and stage. Returns True if one is waiting."""
     ev = get_event(event_id)
-    if not ev or stage not in MAIL_STAGES or ev["scope"] != "chapter" or not ev["mail_lists"]:
+    if not ev or stage not in MAIL_STAGES or ev["scope"] != "chapter":
+        return False
+    # By invitation: the thank-you and feedback email goes only to the invited guests, when they are loaded.
+    to_guests = stage == "landed" and ev.get("access") == "invitation" and bool(ev.get("guest_emails"))
+    to = ev["guest_emails"] if to_guests else ev["mail_lists"]
+    if not to:
         return False
     base = request if isinstance(request, str) else base_url(request)
-    subject, html, text = emails.render(ev, stage, base)
+    subject, html, text = emails.render(ev, stage, base, to_guests=to_guests)
     existing = db.one("SELECT id FROM email_queue WHERE event_id=%s AND stage=%s AND status='pending'", (event_id, stage))
     if existing:
         db.run("UPDATE email_queue SET recipients=%s, subject=%s, html=%s, text=%s WHERE id=%s",
-               (ev["mail_lists"], subject, html, text, existing["id"]))
+               (to, subject, html, text, existing["id"]))
     else:
         db.run("INSERT INTO email_queue (event_id, stage, recipients, subject, html, text) VALUES (%s,%s,%s,%s,%s,%s)",
-               (event_id, stage, ev["mail_lists"], subject, html, text))
+               (event_id, stage, to, subject, html, text))
     return True
 
 

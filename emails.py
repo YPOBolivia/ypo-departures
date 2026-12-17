@@ -56,7 +56,7 @@ STATUS_COLOR = {"captain": "#D6B26E", "dated": "#82B4FF", "boarding": "#2FA866",
                 "in_flight": "#FFFFFF", "landed": "#9FB0C8"}
 
 
-def render(ev_raw: dict, stage: str, base_url: str):
+def render(ev_raw: dict, stage: str, base_url: str, to_guests: bool = False):
     """Returns (subject, html, text) for a stage email."""
     ev = enrich(ev_raw)
     c = COPY[stage]
@@ -90,12 +90,17 @@ def render(ev_raw: dict, stage: str, base_url: str):
         if stage == "in_flight":  # goes only to the invited guests
             greeting = "Dear guests:"
             body_tpl = "Today is the day: we look forward to welcoming you at <strong>{name}</strong>{in_city}. {thanks}"
+        elif stage == "landed" and to_guests:  # goes only to the invited guests
+            greeting = "Dear guests:"
+            body_tpl = ("Thank you for being part of <strong>{name}</strong>. {thanks} "
+                        "We would love to hear your feedback: it shapes the next experience our community creates, "
+                        "and it only takes a couple of minutes.")
         elif stage == "boarding":
             body_tpl = ("Registration for <strong>{name}</strong> is now open for its invited guests. {captain_line}")
         elif stage == "final_call":
             body_tpl = ("Registration for <strong>{name}</strong> is closing soon{note}. "
                         "If you received an invitation, now is the time to confirm your place.")
-        if stage != "in_flight":
+        if stage != "in_flight" and not to_guests:
             body_tpl += (" <em>This experience is by invitation, for a small group. We share it so you can follow "
                          "everything our chapter is living.</em>")
     body_html = " ".join(body_tpl.format(**fields).split())
