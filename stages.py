@@ -130,14 +130,12 @@ def derive(chips, scope="chapter"):
         both = ("FAMILIES" in c) or ({"MEMBERS", "SPOUSES"} <= c) or ({"MEN", "WOMEN"} <= c)
         if both:
             lists.append(LISTS["all"])
-        elif "MEN" in c:
-            lists.append(LISTS["men"])
-        elif "WOMEN" in c:
-            lists.append(LISTS["women"])
-        elif "MEMBERS" in c:
-            lists.append(LISTS["members"])
-        elif "SPOUSES" in c:
-            lists.append(LISTS["spouses"])
+        else:
+            # Every ticked group adds its own list, so mixed audiences are fully covered
+            # (e.g. Spouses + Women → spouses.all@ + women@, which reaches all spouses and the female members).
+            for chip, key in (("MEMBERS", "members"), ("SPOUSES", "spouses"), ("MEN", "men"), ("WOMEN", "women")):
+                if chip in c:
+                    lists.append(LISTS[key])
         if young:
             lists.append(LISTS["yng"])
     return tags, lists
